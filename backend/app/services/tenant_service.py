@@ -20,6 +20,7 @@ from app.db.models import (
     Conversation as ConversationModel,
     PushSubscription as PushSubscriptionModel,
     Tenant as TenantModel,
+    TenantPayment as TenantPaymentModel,
     User as UserModel,
 )
 from app.models.tenant import Tenant, TenantCreate, TenantStatus, TenantUpdate
@@ -349,6 +350,16 @@ class TenantService:
                 )).scalar_one()
                 if count > 0:
                     return False
+
+            payments = (await session.execute(
+                select(func.count()).select_from(TenantPaymentModel)
+                .where(
+                    (TenantPaymentModel.tenant_id == tenant_id)
+                    | (TenantPaymentModel.payer_tenant_id == tenant_id)
+                )
+            )).scalar_one()
+            if payments > 0:
+                return False
 
             try:
                 await session.delete(row)

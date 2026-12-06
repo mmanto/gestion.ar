@@ -2887,3 +2887,51 @@ rol `partner`.
   integración es una tarea aparte.
 - Los usuarios creados en el alta nacen con contraseña inicial que conoce el
   partner; el cliente puede cambiarla desde su panel.
+
+---
+
+## ADR-047: Cobros y abonos del tenant base sobre sus tenants derivados
+
+**Estado:** Aceptado
+**Fecha:** 2026-12-06
+
+### Contexto
+La sección **Cobros y abonos** del backoffice UrbanVoice (ADR-043/046) se
+implementó como réplica de la demo con pagos y comprobantes en
+`localStorage`. No existía backend de facturación: `plans` sólo define el
+catálogo, `tenants.plan_id` el plan del tenant y `users.requested_plan_id` la
+solicitud de plan del autoregistro. Los clientes del tenant base son tenants
+derivados (ADR-041), así que el cobro es del reseller a sus clientes.
+
+### Decisión
+- **El cobro es del tenant base a sus derivados** (`tenants.parent_tenant_id`),
+  no del plan de plataforma del tenant. El pagador es el tenant cliente.
+- **Persistencia real** en `tenant_billing_settings` (gracia, «vence pronto»,
+  datos del emisor y secuencia de recibos) y `tenant_payments` (importe, meses,
+  período, medio y número de recibo). Migración
+  `20261206_1200_add_tenant_billing.py`.
+- **API** `/api/partner/billing/*` con la misma autorización que Clientes
+  (`admin` del tenant base o `partner`; `operativo` fuera): settings,
+  summary/vencimientos, pagos por mes y registro manual de pagos.
+- **La deuda se calcula** desde el último `period_to` del pagador; si nunca
+  pagó, desde `created_at + 1 mes`. El importe sale de `plans.amount`; los
+  meses de deuda se aproximan a 30 días.
+- **La UI de Cobros usa la API**: KPIs, A cobrar, registro de pago, recibos y
+  Pagos recibidos. El badge del sidebar sale del summary real.
+- **Comprobantes queda para la etapa 2**: la pestaña se conserva con un estado
+  explícito, sin datos demo. La subida/aprobación de archivos y el panel del
+  cliente se resuelven con una tabla y endpoints propios.
+- **La suspensión automática no se ejecuta en esta etapa**: `auto_suspend` y
+  la gracia sólo calculan el estado mostrado en Cobros. El acceso y
+  `tenants.status` no se modifican; la suspensión efectiva (job o guard de
+  acceso) queda para una etapa posterior.
+
+### Consecuencias
+- Los pagos son compartidos entre usuarios/dispositivos y sobreviven al
+  navegador; el recibo tiene numeración por tenant base.
+- Las secciones Clientes y Cobros hablan de los mismos tenants hijos. Partners
+  sigue con datos demo hasta su integración.
+- Un cliente sin `billing_phone` en `settings`/`branding` no tiene recordatorio
+  por WhatsApp (el botón queda deshabilitado); no se inventa un teléfono.
+- No hay facturas, notas de crédito, anulación de pagos ni comprobantes
+  aprobados en backend todavía.

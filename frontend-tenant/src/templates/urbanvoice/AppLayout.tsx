@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useTenant } from '../../hooks/useTenant';
 import partnerTenantsService from '../../services/partnerTenants.service';
+import billingService from '../../services/billing.service';
 import type { PartnerTenant } from '../../types/partnerTenant.types';
 import { clientMatches, isClientOf, statusMeta, tenantColor, tenantInitials } from './clients/tenantDisplay';
 import { useUvPermissions } from './permissions';
@@ -34,12 +35,12 @@ export function UrbanVoiceAppLayout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const { tenant } = useTenant();
   const perms = useUvPermissions();
-
   const [mini, setMini] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
   const [q, setQ] = useState('');
   const [clients, setClients] = useState<PartnerTenant[]>([]);
+  const [cobrosBadge, setCobrosBadge] = useState(0);
   const root = useRef<HTMLDivElement>(null);
 
   // Los clientes del panel son los tenant hijos del tenant servido (ADR-046):
@@ -61,6 +62,28 @@ export function UrbanVoiceAppLayout({ children }: { children: ReactNode }) {
     // También en cada navegación: dar de alta o suspender un cliente cambia el
     // contador y el buscador sin recargar la página.
   }, [tenant?.tenant_id, pathname]);
+
+  // Badge de Cobros con datos reales (deuda + comprobantes pendientes).
+  useEffect(() => {
+    if (!perms.isAdmin) return;
+    let cancelled = false;
+    const load = () => {
+      billingService
+        .getSummary()
+        .then((summary) => {
+          if (!cancelled) setCobrosBadge(summary.overdue_count + summary.pending_proofs);
+        })
+        .catch(() => {
+          if (!cancelled) setCobrosBadge(0);
+        });
+    };
+    load();
+    window.addEventListener('billing-changed', load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('billing-changed', load);
+    };
+  }, [perms.isAdmin, pathname]);
 
   const results = useMemo(() => clients.filter((c) => clientMatches(c, q)).slice(0, 6), [clients, q]);
   const fullName = [user?.nombre, user?.apellido].filter(Boolean).join(' ') || user?.username || 'Administrador';
@@ -90,8 +113,12 @@ export function UrbanVoiceAppLayout({ children }: { children: ReactNode }) {
   }, []);
 
   const isClientsRoute = pathname === '/clients' || pathname.startsWith('/clients/');
-  const isTenantRoute = pathname === '/partners' || pathname.startsWith('/partners/') || pathname === '/settings';
+  const isCobrosRoute = pathname === '/cobros' || pathname.startsWith('/cobros/');
+  const isTenantRoute = pathname === '/partners' || pathname.startsWith('/partners/') || pathname === '/settings' || isCobrosRoute;
   if (!isClientsRoute && (partnerOnlyClients || !isTenantRoute)) {
+    return <Navigate to="/clients" replace />;
+  }
+  if (isCobrosRoute && !perms.isAdmin) {
     return <Navigate to="/clients" replace />;
   }
 
@@ -147,6 +174,19 @@ export function UrbanVoiceAppLayout({ children }: { children: ReactNode }) {
                   <span>Partners</span>
                 </button>
               )}
+              {!partnerOnlyClients && perms.isAdmin ? (
+                <button
+                  type="button"
+                  data-v="cobros"
+                  aria-label="Cobros y abonos"
+                  className={isCobrosRoute ? 'on' : ''}
+                  onClick={() => navigate('/cobros')}
+                >
+                  <UvIcon name="cash" />
+                  <span>Cobros y abonos</span>
+                  {cobrosBadge ? <em className="hot">{cobrosBadge}</em> : null}
+                </button>
+              ) : null}
               {partnerOnlyClients ? null : (
                 <>
                   <small className="nav-g">Ajustes</small>

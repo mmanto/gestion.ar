@@ -308,6 +308,45 @@ copia `tenant_llm_configs`, ni `branding.template_id`, ni canales, clientes,
 conversaciones, push subscriptions ni `api_key_hash`: el tenant nuevo carga su
 proveedor de IA en Ajustes › Proveedor de IA.
 
+### `tenant_billing_settings` (cobros del tenant base, ADR-047)
+
+Una fila por tenant base que factura a sus derivados (PK = `tenant_id`). Si no
+existe, la API devuelve defaults y la crea al guardar o al registrar el primer
+pago.
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `tenant_id` | `TEXT PK` → FK `tenants.tenant_id` `ON DELETE CASCADE` | |
+| `grace_days` | `INTEGER NOT NULL` | Días de gracia desde el vencimiento (0–90, default 7) |
+| `soon_days` | `INTEGER NOT NULL` | Días antes del vencimiento para marcar «vence pronto» (0–90, default 7) |
+| `auto_suspend` | `BOOLEAN NOT NULL` | Bandera de cálculo de estado (default true); en esta etapa no cambia `tenants.status` |
+| `holder` / `cuit` / `alias` | `TEXT (opt)` | Datos del emisor para recordatorios y recibo |
+| `receipt_seq` | `INTEGER NOT NULL` | Último número de recibo emitido; se incrementa con lock por tenant |
+
+Migración: `20261206_1200_add_tenant_billing.py`.
+
+### `tenant_payments` (pagos de clientes derivados, ADR-047)
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `payment_id` | `TEXT PK` | |
+| `tenant_id` | `TEXT NOT NULL` → FK `tenants.tenant_id` `ON DELETE CASCADE` | Tenant base que cobra |
+| `payer_tenant_id` | `TEXT NOT NULL` → FK `tenants.tenant_id` `ON DELETE CASCADE` | Cliente derivado que paga |
+| `amount` | `NUMERIC(12,2) NOT NULL` | Importe cobrado (CHECK >= 0) |
+| `months` | `INTEGER NOT NULL` | Meses cubiertos (1–24) |
+| `paid_at` | `DATE NOT NULL` | Fecha del pago |
+| `period_from` / `period_to` | `DATE NOT NULL` | Período cubierto (`period_to > period_from`) |
+| `method` | `TEXT NOT NULL` | Transferencia, efectivo, etc. |
+| `note` | `TEXT` | |
+| `receipt_number` | `INTEGER NOT NULL` | Secuencial por `tenant_id` (índice único) |
+| `created_by` | `TEXT (opt)` → FK `users.username` `ON DELETE SET NULL` | |
+| `created_at` | `TIMESTAMPTZ` | |
+
+Índices: `(tenant_id, paid_at)`, `(payer_tenant_id, period_to)` y único
+`(tenant_id, receipt_number)`. La deuda se deriva del mayor `period_to` por
+`payer_tenant_id`; no hay tabla de facturas ni de vencimientos. Los
+comprobantes quedan para la etapa 2.
+
 ### `tenant_llm_configs` (proveedor de IA del tenant, ADR-038)
 
 Una fila por tenant (PK = `tenant_id`). El proveedor, el modelo y la API key los

@@ -6,6 +6,17 @@ Historial de cambios del proyecto. Seguir el formato [Keep a Changelog](https://
 
 ## [Sin versión] - En desarrollo
 
+### Agregado
+- **Cobros y abonos reales en el backoffice UrbanVoice** (`frontend-tenant/`,
+  backend, ADR-047): nuevo ítem `/cobros` (admin/partner) con KPIs, **A
+  cobrar**, **Pagos recibidos** y registro de pagos contra
+  `/api/partner/billing/*`. Se agregan `tenant_billing_settings` y
+  `tenant_payments` (migración `20261206_1200_add_tenant_billing.py`), con
+  numeración de recibos por tenant base, cálculo de deuda/vencimiento desde el
+  último pago y API de summary/pagos/settings. Los comprobantes quedan para la
+  etapa 2; la suspensión automática sólo se muestra, no cambia el estado del
+  tenant.
+
 ### Corregido
 - **El admin del tenant base vuelve a administrar Clientes en UrbanVoice**
   (`backend/app/routers/partner_router.py`, ADR-046): `urban_admin` (rol

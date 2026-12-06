@@ -10,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     Double,
     ForeignKey,
@@ -131,6 +132,66 @@ class TenantLLMConfig(Base):
             "provider IN ('claude', 'deepseek', 'openrouter')",
             name="ck_tenant_llm_configs_provider",
         ),
+    )
+
+
+class TenantBillingSettings(Base):
+    """Configuración de cobro del tenant base que factura a sus derivados.
+
+    Una fila por tenant base (PK = tenant_id). `receipt_seq` serializa la
+    numeración de recibos por tenant; los pagos viven en `tenant_payments`.
+    """
+
+    __tablename__ = "tenant_billing_settings"
+
+    tenant_id = Column(Text, ForeignKey("tenants.tenant_id", ondelete="CASCADE"), primary_key=True)
+    grace_days = Column(Integer, nullable=False, default=7, server_default="7")
+    soon_days = Column(Integer, nullable=False, default=7, server_default="7")
+    auto_suspend = Column(Boolean, nullable=False, default=True, server_default="true")
+    holder = Column(Text, nullable=True)
+    cuit = Column(Text, nullable=True)
+    alias = Column(Text, nullable=True)
+    receipt_seq = Column(Integer, nullable=False, default=0, server_default="0")
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("grace_days >= 0 AND grace_days <= 90", name="ck_tenant_billing_grace_days"),
+        CheckConstraint("soon_days >= 0 AND soon_days <= 90", name="ck_tenant_billing_soon_days"),
+        CheckConstraint("receipt_seq >= 0", name="ck_tenant_billing_receipt_seq"),
+    )
+
+
+class TenantPayment(Base):
+    """Pago de un tenant derivado al tenant base (Cobros y abonos, ADR-046).
+
+    `tenant_id` es quien cobra (tenant base) y `payer_tenant_id` el cliente
+    que paga. El número de recibo es secuencial por tenant base.
+    """
+
+    __tablename__ = "tenant_payments"
+
+    payment_id = Column(Text, primary_key=True)
+    tenant_id = Column(Text, ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False)
+    payer_tenant_id = Column(Text, ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False)
+    amount = Column(Numeric(12, 2), nullable=False)
+    months = Column(Integer, nullable=False)
+    paid_at = Column(Date, nullable=False)
+    period_from = Column(Date, nullable=False)
+    period_to = Column(Date, nullable=False)
+    method = Column(Text, nullable=False)
+    note = Column(Text, nullable=True)
+    receipt_number = Column(Integer, nullable=False)
+    created_by = Column(Text, ForeignKey("users.username", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("amount >= 0", name="ck_tenant_payments_amount"),
+        CheckConstraint("months >= 1 AND months <= 24", name="ck_tenant_payments_months"),
+        CheckConstraint("period_to > period_from", name="ck_tenant_payments_period"),
+        Index("ix_tenant_payments_tenant_paid", "tenant_id", "paid_at"),
+        Index("ix_tenant_payments_payer_period", "payer_tenant_id", "period_to"),
+        Index("ux_tenant_payments_receipt", "tenant_id", "receipt_number", unique=True),
     )
 
 

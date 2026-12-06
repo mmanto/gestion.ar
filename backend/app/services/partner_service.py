@@ -33,6 +33,7 @@ from app.db.models import Conversation as ConversationModel
 from app.db.models import PushSubscription as PushSubscriptionModel
 from app.db.models import Tenant as TenantModel
 from app.db.models import TenantModule as TenantModuleModel
+from app.db.models import TenantPayment as TenantPaymentModel
 from app.db.models import User as UserModel
 from app.models.tenant import (
     BotModuleOut,
@@ -455,6 +456,15 @@ class PartnerService:
                 .where(TenantModel.parent_tenant_id == tenant_id)
             )).scalar_one()
             if child_count > 0:
+                return False
+
+            # Los pagos son historial financiero del tenant base: no se borran
+            # en cascada al eliminar al cliente.
+            paid = (await session.execute(
+                select(func.count()).select_from(TenantPaymentModel)
+                .where(TenantPaymentModel.payer_tenant_id == tenant_id)
+            )).scalar_one()
+            if paid > 0:
                 return False
 
             # `bot_modules` cae por FK ON DELETE CASCADE; `tenant_modules` y

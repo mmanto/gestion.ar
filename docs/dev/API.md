@@ -804,7 +804,7 @@ si se intenta cambiar `status` del tenant base; **404** fuera de alcance.
 Elimina un tenant derivado junto con sus **agentes clonados** (`bots` y sus
 `bot_modules`; los `tenant_modules` y la config de IA caen por FK). **400**
 sobre el tenant base; **409** si todavía tiene usuarios, canales, clientes,
-conversaciones o push subscriptions — esos datos operativos se limpian primero
+conversaciones, push subscriptions o pagos — esos datos operativos se limpian primero
 y nunca se borran en cascada.
 
 ### GET `/api/partner/tenants/{tenant_id}/bots?page=1&limit=20`
@@ -861,6 +861,134 @@ Mismos campos que `PATCH /api/tenant/users/{username}`.
 ### DELETE `/api/partner/tenants/{tenant_id}/users/{username}`
 
 Mismas guardas; **409** si el usuario tiene agentes u otros recursos asociados.
+
+---
+
+## Partner — Cobros y abonos
+
+Cobros del tenant base a sus clientes (tenants derivados, ADR-047). Misma
+autorización que el resto de `/api/partner/*` (`admin` del tenant base o
+`partner`); `operativo` recibe **403**. Los importes salen de `plans.amount`
+del plan de cada cliente.
+
+### GET `/api/partner/billing/settings`
+
+Configuración de cobro del tenant base; si nunca se guardó, devuelve defaults
+(`grace_days=7`, `soon_days=7`, `auto_suspend=true`).
+
+```json
+{
+  "success": true,
+  "settings": {
+    "grace_days": 7, "soon_days": 7, "auto_suspend": true,
+    "holder": "UrbanVoice", "cuit": "20-12345678-9", "alias": "uv.cobros"
+  }
+}
+```
+
+### PUT `/api/partner/billing/settings`
+
+Mismos campos, todos opcionales. `holder`/`cuit`/`alias` aceptan `null` para
+borrarlos. **200** con `settings` actualizado.
+
+### GET `/api/partner/billing/summary?month=YYYY-MM`
+
+KPIs, vencimientos y settings del mes (default: mes actual).
+`overdue_amount/count` incluyen estados `atrasado` y `suspendido`;
+`mrr/active_count` suman el abono mensual de clientes activos; `pending_proofs`
+es 0 hasta la etapa de comprobantes.
+
+```json
+{
+  "success": true,
+  "month": "2026-12",
+  "settings": { "...": "..." },
+  "overdue_amount": 690,
+  "overdue_count": 1,
+  "pending_proofs": 0,
+  "collected_month": 1380,
+  "collected_count": 2,
+  "mrr": 1380,
+  "active_count": 2,
+  "due": [
+    {
+      "payer_tenant_id": "tenant_abc123",
+      "name": "Cliente Atrasado",
+      "slug": "cliente-atrasado",
+      "domain": null,
+      "phone": "5491122334455",
+      "status": "suspendido",
+      "plan_id": "plan_pro_mensual",
+      "plan_name": "Pro Mensual",
+      "plan_amount": 690,
+      "due_date": "2026-11-22",
+      "left_days": -14,
+      "months_due": 1,
+      "amount_due": 690
+    }
+  ]
+}
+```
+
+Cada cliente se evalúa desde el `period_to` de su último pago; si nunca pagó,
+desde `created_at + 1 mes`. `status` puede ser `activo`, `pronto`, `prueba`,
+`atrasado` o `suspendido` (según `grace_days`, `soon_days`, `auto_suspend` y el
+estado real del tenant). **En esta etapa el estado de cobro no cambia
+`tenants.status` ni bloquea el acceso**: es información de Cobros; la
+suspensión efectiva queda para una etapa posterior.
+
+### GET `/api/partner/billing/payments?month=YYYY-MM`
+
+Pagos del mes (default: mes actual), ordenados por fecha descendente.
+
+```json
+{
+  "success": true,
+  "month": "2026-12",
+  "total": 1380,
+  "count": 2,
+  "payments": [
+    {
+      "payment_id": "pay_04053cbb6ca8",
+      "payer_tenant_id": "tenant_abc123",
+      "payer_name": "Cliente Billing",
+      "payer_slug": "cliente-billing",
+      "amount": 690,
+      "months": 1,
+      "paid_at": "2026-12-06",
+      "period_from": "2026-12-06",
+      "period_to": "2027-01-06",
+      "method": "Transferencia",
+      "note": "prueba",
+      "receipt_number": 1,
+      "created_by": "billing_verify",
+      "created_at": "2026-12-06T19:02:38+00:00"
+    }
+  ]
+}
+```
+
+### POST `/api/partner/billing/payments`
+
+Registra un pago manual de un cliente derivado.
+
+```json
+{
+  "payer_tenant_id": "tenant_abc123",
+  "amount": 690,
+  "months": 1,
+  "paid_at": "2026-12-06",
+  "method": "Transferencia",
+  "note": "opcional",
+  "period_from": "2026-12-06"
+}
+```
+
+`period_from` es opcional: default = `period_to` del último pago del cliente, o
+`paid_at` si es el primero. `period_to = period_from + months` (meses
+calendario). El `receipt_number` es secuencial por tenant base y se serializa
+con lock de `tenant_billing_settings`. El cliente debe ser un derivado del
+tenant base; si no, **404**. **201** con `payment`.
 
 ---
 
