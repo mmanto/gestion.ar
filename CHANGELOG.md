@@ -7,6 +7,13 @@ Historial de cambios del proyecto. Seguir el formato [Keep a Changelog](https://
 ## [Sin versión] - En desarrollo
 
 ### Corregido
+- **El admin del tenant base vuelve a administrar Clientes en UrbanVoice**
+  (`backend/app/routers/partner_router.py`, ADR-046): `urban_admin` (rol
+  `admin`) recibía 403 «No tenés permisos» al crear un cliente o un usuario
+  desde la sección Clientes, porque `/api/partner/*` exigía sólo `partner`.
+  La superficie ahora acepta `admin` y `partner` con el mismo alcance (tenant
+  base + tenants derivados); `operativo` sigue fuera.
+
 - **La landing comercial se sirve en `intellify.pro/` y `www.intellify.pro/`**
   (`sites/intellify-landing/`): se incorpora el HTML comercial al contenedor
   `landing` (nginx elige la raíz por Host) y se agregan los routers

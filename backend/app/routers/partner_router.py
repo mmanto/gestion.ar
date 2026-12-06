@@ -1,8 +1,9 @@
 """
-Partner Router - panel general del rol `partner` (`/api/partner/*`).
+Partner Router - panel general del rol `partner` y del `admin` de su tenant
+base (`/api/partner/*`).
 
-Superficie acotada a su tenant base y a los tenants derivados de él
-(`tenants.parent_tenant_id`, ver ADR-041):
+Superficie acotada al tenant base del usuario y a los tenants derivados de él
+(`tenants.parent_tenant_id`, ver ADR-041 y ADR-046):
 
 - alta de tenants derivados (clon del agente y de los módulos del base);
 - datos, marca y estado de sus tenants (el base no se suspende ni se borra);
@@ -33,7 +34,10 @@ from app.tenant_slug import TenantSlugConflict
 router = APIRouter(
     prefix="/api/partner",
     tags=["partner"],
-    dependencies=[Depends(require_role("partner"))],
+    # El partner es el dueño del tenant base (ADR-041); el `admin` de ese mismo
+    # tenant administra sus clientes desde el tema UrbanVoice (ADR-046), cuya
+    # sección Clientes llama esta superficie. `operativo` queda fuera.
+    dependencies=[Depends(require_role("admin", "partner"))],
 )
 
 #: Roles que el partner puede asignar. `partner` y `super_admin` los maneja

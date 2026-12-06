@@ -2579,9 +2579,11 @@ Opción 3.
   Es una **foto**: los cambios posteriores en el base no se propagan (si el
   producto lo pide, se hace en un cambio aparte reaplicando por
   `parent_tenant_id`).
-- **Superficie:** `/api/partner/*` (router propio, `require_role("partner")`).
-  El partner gestiona datos/marca de sus tenants, prende/apaga **módulos ya
-  otorgados** (`granted=true`; no otorga ni revoca) y administra usuarios
+- **Superficie:** `/api/partner/*` (router propio, `require_role("admin",
+  "partner")`). Además del partner, el `admin` de ese mismo tenant base
+  administra sus clientes desde el tema UrbanVoice (ADR-046); `operativo`
+  queda fuera. La superficie gestiona datos/marca de sus tenants, prende/apaga
+  **módulos ya otorgados** (`granted=true`; no otorga ni revoca) y administra usuarios
   `admin`/`operativo`/`broker` de sus tenants. No crea agentes, no edita su
   configuración técnica y no ve planes.
 - **Baja de derivados:** el borrado de un tenant derivado elimina también sus
@@ -2844,6 +2846,12 @@ rol `partner`.
 - **El dueño de UrbanVoice es un `partner`** cuyo `users.tenant_id` es el
   tenant UrbanVoice. Sus clientes son tenants hijos
   (`tenants.parent_tenant_id = UrbanVoice`).
+- **El `admin` del tenant base también administra Clientes**: la sección
+  Clientes del tema se muestra a `admin` y a `partner`
+  (`templates/urbanvoice/permissions.ts`), así que `/api/partner/*` acepta
+  ambos roles con el mismo alcance (`require_role("admin", "partner")`); el
+  alcance sigue siendo su propio tenant base y sus derivados. `operativo` no
+  entra.
 - **El login del tenant acepta `partner` sólo cuando el tenant servido resuelve
   al tema `urbanvoice`** (`utils/authRoles.ts` + `config/tenantTemplateDefaults.ts`).
   En cualquier otro tenant sigue rechazado con el mensaje que lo deriva al

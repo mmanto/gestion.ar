@@ -745,9 +745,10 @@ Elimina la cuenta. **409** si no existe o si tiene recursos asociados
 
 ## Partner — construcción de tenants
 
-Panel general del rol `partner` (ADR-041). Requieren JWT con rol `partner`
-(`require_role("partner")`). El alcance es **su tenant base** — el de su
-`users.tenant_id` — y los **tenants derivados** de él
+Panel general del rol `partner` y del `admin` de su tenant base (ADR-041,
+ADR-046). Requieren JWT con rol `partner` o `admin`
+(`require_role("admin", "partner")`). El alcance es **su tenant base** — el de
+su `users.tenant_id` — y los **tenants derivados** de él
 (`tenants.parent_tenant_id`): fuera de eso todo responde **404** (no se filtra
 qué tenants existen).
 
